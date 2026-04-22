@@ -1,13 +1,11 @@
 # 
 
-一个基于 **Golang + Gin** 构建的 AI 应用服务平台，集成了 **JWT 鉴权、邮箱验证码注册、会话式聊天、SSE 流式输出、RabbitMQ 异步消息落库、Redis 验证码缓存** 以及 **ONNX Runtime 图像识别** 等能力。
+基于 **Golang + Gin** 构建的 AI 应用服务平台，集成了 **JWT 鉴权、邮箱验证码注册、会话式聊天、SSE 流式输出**  等能力。
 
 项目当前实现聚焦在两个核心场景：
 
 1. **智能对话**：支持创建新会话、继续历史会话、查看历史消息，并支持普通返回与 SSE 流式返回两种模式。
-2. **图像识别**：前端上传图片后，后端完成文件解析、图像解码、预处理、ONNX Runtime 推理与类别返回。
-
-
+2. **图像识别**：前端上传图片后，后端完成文件解析、图像解码、预处理、 推理与类别返回。
 
 
 ---
@@ -20,21 +18,6 @@
 - **Service 层**：承接业务逻辑，例如登录注册、会话创建、AI 对话、图像识别。
 - **DAO 层**：封装数据库访问。
 - **Common / Utils 层**：提供 AIHelper、JWT、Redis、RabbitMQ、MySQL、图像识别等公共能力。
-
-核心链路如下：
-
-### 1）用户注册登录
-
-用户先请求验证码接口，验证码生成后写入 Redis 并发送到邮箱；注册时携带邮箱、验证码、密码，验证码校验成功后写入 MySQL，并签发 JWT；登录时通过账号和密码校验，成功后同样返回 JWT。
-
-### 2）聊天会话
-
-用户携带 JWT 请求聊天接口，后端在 JWT 中间件中解析出 `userName`，再根据是否创建新会话决定是否生成新的 `sessionId`。聊天消息会先进入 `AIHelper` 的内存上下文，再调用底层模型生成回答。若为流式接口，模型每返回一个 chunk，后端就通过 SSE 实时写给前端；完整回答和用户问题都会异步发送到 RabbitMQ，由消费者写入 MySQL。
-
-### 3）图像识别
-
-用户通过 `multipart/form-data` 上传图片文件，后端读取文件流后直接在内存中完成图片解码、缩放、归一化和张量构造，然后调用 ONNX Runtime 执行推理，最后将类别名称返回给前端。
-
 
 ---
 
@@ -75,98 +58,6 @@
 - `content`：消息内容
 - `is_user`：是否为用户消息
 - `created_at`
-
----
-
-## 配置说明
-
-配置文件位于：
-
-```toml
-config/config.toml
-```
----
-
-## 运行前准备
-
-请先准备以下依赖服务：
-
-- MySQL
-- Redis
-- RabbitMQ
-- 可用的 SMTP 邮箱
-- ONNX 模型文件与标签文件
-- OpenAI 或 Ollama 所需的模型配置
-
-### 1）MySQL
-
-创建数据库
-
-程序启动后会自动迁移表结构。
-
-### 2）Redis
-
-用于保存邮箱验证码。
-
-### 3）RabbitMQ
-
-用于异步写入聊天消息。当前默认消费的队列名称为：
-
-```text
-Message
-```
-
-### 4）OpenAI 环境变量
-
-
-```bash
-export OPENAI_API_KEY=your_api_key
-export OPENAI_MODEL_NAME=gpt-4o-mini
-export OPENAI_BASE_URL=https://api.openai.com/v1
-```
-
-### 5）ONNX 模型与标签文件
-
-当前图像识别服务中，模型路径与标签文件路径为硬编码：
-
-```text
-/root/models/mobilenetv2/mobilenetv2-7.onnx
-/root/imagenet_classes.txt
-```
-
-
----
-
-## 启动方式
-
-### 1）安装依赖
-
-```bash
-go mod tidy
-```
-
-### 2）启动服务
-
-```bash
-go run main.go
-```
-
-服务默认监听：
-
-```text
-0.0.0.0:9090
-```
-
-### 3）启动流程
-
-程序启动时会依次完成：
-
-1. 初始化 MySQL 并自动迁移表结构
-2. 从数据库读取历史消息，恢复到内存中的 `AIHelperManager`
-3. 初始化 Redis
-4. 初始化 RabbitMQ，并启动消息消费者
-5. 启动 Gin HTTP 服务
-
 
 
 ---
